@@ -1545,6 +1545,7 @@ function touchActivity(user) {
  .catch(e => console.error('[SLM] touchActivity failed:', e.message));
 }
 const auth = async (req, res, next) => {
+  if (req.apiBridge) { req.user = req.apiUser; return next(); } // set only by the /api/v1 bridge below
   let decoded;
   const token = req.headers.authorization?.split(' ')[1];
   if (!token || token === 'null' || token === 'undefined') return res.status(401).json({ error: 'Please log in again.', sessionEnded: true });
@@ -1659,6 +1660,24 @@ require('./lib/extra-deposits').register(app, { mongoose, User, Transaction, aut
 // Owner-only integration diagnostics. This reports readiness without ever
 // returning provider credentials, so the admin can distinguish a disabled
 // switch from a missing API key before customers try to purchase.
+// Developer API for Boost 2 and Buy Number 1: same handlers (and same charging rules) as the website.
+const API_BRIDGE = [
+  ['GET', /^\/boost2\/(services|orders(\/[a-f0-9]{24})?)$/, '/api/boost2'],
+  ['POST', /^\/boost2\/orders$/, '/api/boost2'],
+  ['GET', /^\/numbers\/server2\/(services|countries|providers|operators)$/, '/api/numbers'],
+  ['POST', /^\/numbers\/server2\/buy$/, '/api/numbers']
+];
+app.use('/api/v1', (req, res, next) => {
+  const hit = API_BRIDGE.find(([m, re]) => m === req.method && re.test(req.path));
+  if (!hit) return next();
+  apiKeyAuth(req, res, () => {
+    req.apiBridge = true;
+    req.url = hit[2] + req.url;
+    req.baseUrl = '';
+    app.handle(req, res);
+  });
+});
+
 app.get('/api/admin/providers/status', anyAdminAuth, async (req, res) => {
   try {
     const getDoc = async (name, query = {}) => {
@@ -8697,8 +8716,7 @@ app.get('/support', (req, res) => (res.set('Cache-Control', 'no-store, must-reva
 // Kept as permanent redirects so old links and bookmarks land on the homepage.
 app.get(['/services', '/airtime', '/data', '/cable', '/electricity', '/betting', '/data-bill'], (req, res) => res.redirect(301, '/'));
 app.get('/settings', (req, res) => (res.set('Cache-Control', 'no-store, must-revalidate'), res.sendFile(path.join(__dirname, 'public', 'settings.html'))));
-app.get('/api-docs', (req, res) => res.redirect(302, '/dashboard'));
-app.get('/apidocs', (req, res) => res.redirect(302, '/dashboard'));
+app.get(['/api-docs', '/apidocs'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'api-docs.html')));
 app.get('/groups', (req, res) => (res.set('Cache-Control', 'no-store, must-revalidate'), res.sendFile(path.join(__dirname, 'public', 'groups.html'))));
 app.get('/messages', (req, res) => (res.set('Cache-Control', 'no-store, must-revalidate'), res.sendFile(path.join(__dirname, 'public', 'messages.html'))));
 app.get('/chat', (req, res) => res.redirect(301, '/groups'));
