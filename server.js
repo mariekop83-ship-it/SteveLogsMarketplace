@@ -1665,14 +1665,20 @@ const API_BRIDGE = [
   ['GET', /^\/boost2\/(services|orders(\/[a-f0-9]{24})?)$/, '/api/boost2'],
   ['POST', /^\/boost2\/orders$/, '/api/boost2'],
   ['GET', /^\/numbers\/server2\/(services|countries|providers|operators)$/, '/api/numbers'],
-  ['POST', /^\/numbers\/server2\/buy$/, '/api/numbers']
+  ['POST', /^\/numbers\/server2\/buy$/, '/api/numbers'],
+  ['GET', /^\/gifts\/(catalog|orders)$/, '/api'],
+  ['POST', /^\/gifts\/orders$/, '/api'],
+  ['GET', /^\/temp-email\/(options|services|orders|code\/[a-f0-9]{24})$/, '/api'],
+  ['POST', /^\/temp-email\/(buy|cancel\/[a-f0-9]{24})$/, '/api'],
+  ['GET', /^\/numbers2\/(servers|countries|services|orders|sms\/[a-f0-9]{24})$/, '/api'],
+  ['POST', /^\/numbers2\/(buy|resend\/[a-f0-9]{24}|cancel\/[a-f0-9]{24})$/, '/api']
 ];
 app.use('/api/v1', (req, res, next) => {
   const hit = API_BRIDGE.find(([m, re]) => m === req.method && re.test(req.path));
   if (!hit) return next();
   apiKeyAuth(req, res, () => {
     req.apiBridge = true;
-    req.url = hit[2] + req.url;
+    req.url = (hit[2] + req.url).replace('/api/numbers2/', '/api/numbers/otp-suite/'); // public name: Buy Number 2
     req.baseUrl = '';
     app.handle(req, res);
   });
