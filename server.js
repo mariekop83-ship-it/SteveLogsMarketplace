@@ -461,7 +461,7 @@ const userSchema = new mongoose.Schema({
  signupIp: { type: String, default: '' }, // captured once at registration — used to detect referral/signup abuse (many accounts from one IP)
  lastActiveAt: { type: Date }, // updated (throttled) on authenticated requests — powers the "Active Now" list
  gameId: { type: String, unique: true, sparse: true }, // permanent, e.g. SLM-7F3A9K
- apiKey: { type: String, unique: true, sparse: true },
+ apiKey: { type: String, unique: true, sparse: true, select: false },
  apiSecret: { type: String },
  apiEnabled: { type: Boolean, default: false },
  apiKeyCreatedAt: { type: Date },
@@ -1594,9 +1594,9 @@ const apiKeyAuth = async (req, res, next) => {
  try {
  const key = req.headers['x-api-key'];
  const secret = req.headers['x-api-secret'];
- if (!key || !secret) return res.status(401).json({ error: 'Missing X-API-Key or X-API-Secret header' });
+ if (typeof key !== 'string' || !key) return res.status(401).json({ error: 'Missing X-API-Key header' });
  const user = await User.findOne({ apiKey: key, apiEnabled: true }).select('-password');
- if (!user || user.apiSecret !== secret) return res.status(401).json({ error: 'Invalid API key or secret' });
+ if (!user || (!key.startsWith('slm_') && user.apiSecret !== secret)) return res.status(401).json({ error: 'Invalid API key or secret' });
  if (user.restricted) return res.status(403).json({ error: 'This account has been restricted', restricted: true });
  user.apiLastUsedAt = new Date();
  await user.save();
@@ -2335,18 +2335,18 @@ app.post('/api/user/profile-picture', auth, upload.single('picture'), async (req
  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/api/user/api-key', auth, async (req, res) => {
- const user = await User.findById(req.user._id).select('apiKey apiEnabled apiKeyCreatedAt apiLastUsedAt');
+ const user = await User.findById(req.user._id).select('+apiKey apiEnabled apiKeyCreatedAt apiLastUsedAt');
  res.json({ apiKey: user.apiKey || null, apiEnabled: user.apiEnabled, createdAt: user.apiKeyCreatedAt, lastUsedAt: user.apiLastUsedAt, hasSecret: !!user.apiKey });
 });
 app.post('/api/user/api-key/generate', auth, async (req, res) => {
  try {
  const user = await User.findById(req.user._id);
- user.apiKey = 'ksl_live_' + crypto.randomBytes(16).toString('hex');
- user.apiSecret = crypto.randomBytes(32).toString('hex');
+ user.apiKey = 'slm_' + crypto.randomBytes(24).toString('hex');
+ user.apiSecret = undefined;
  user.apiEnabled = true;
  user.apiKeyCreatedAt = new Date();
  await user.save();
- res.json({ apiKey: user.apiKey, apiSecret: user.apiSecret, message: ' API key generated. Save your secret now — it will not be shown again.' });
+ res.json({ apiKey: user.apiKey, message: 'API key generated.' });
  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/user/api-key/revoke', auth, async (req, res) => {
