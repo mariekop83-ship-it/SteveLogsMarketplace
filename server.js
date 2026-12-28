@@ -2683,6 +2683,20 @@ app.post('/api/user/notifications/mark-seen', auth, async (req, res) => {
  res.json({ message: 'Notifications marked as read' });
  } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Public endpoints must never hand out database ids, full names, photos or buyer records.
+function maskPublicName(name) {
+ const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+ if (!parts.length) return 'Anonymous';
+ return parts.map(p => p.length > 2 ? p[0] + '***' + p[p.length - 1] : p[0] + '*').join(' ');
+}
+function stripPrivateListingFields(obj) {
+ const cleanReviews = list => (list || []).map(({ userId, userName, ...r }) => ({ ...r, userName: maskPublicName(userName) }));
+ delete obj.__v;
+ delete obj.deliverableFileName;
+ obj.reviews = cleanReviews(obj.reviews);
+ if (obj.subAccounts) obj.subAccounts = obj.subAccounts.map(({ soldTo, soldAt, deliverableFileName, reviews, ...sa }) => ({ ...sa, reviews: cleanReviews(reviews) }));
+ return obj;
+}
 app.get('/api/logs', optionalAuth, async (req, res) => {
  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
  res.set('Pragma', 'no-cache');
@@ -2713,7 +2727,7 @@ app.get('/api/logs', optionalAuth, async (req, res) => {
  }
  const brandLogo = await brandLogoFor(obj.title, obj.category);
  if (brandLogo) obj.picture = brandLogo;
- return obj;
+ return stripPrivateListingFields(obj);
  }));
  res.json(visible);
 });
@@ -2744,7 +2758,7 @@ app.get('/api/logs/:id', optionalAuth, async (req, res) => {
  }
  const brandLogo = await brandLogoFor(obj.title, obj.category);
  if (brandLogo) obj.picture = brandLogo;
- res.json(obj);
+ res.json(stripPrivateListingFields(obj));
 });
 app.post('/api/logs/:id/notify-restock', auth, async (req, res) => {
  try {
@@ -5514,9 +5528,9 @@ app.get('/api/top-buyers', optionalAuth, async (req, res) => {
  { $limit: 10 },
  { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
  { $unwind: '$user' },
- { $project: { name: '$user.name', profilePicture: '$user.profilePicture', totalSpent: 1, purchaseCount: 1 } }
+ { $project: { _id: 0, name: '$user.name', totalSpent: 1, purchaseCount: 1 } }
  ]);
- res.json(top);
+ res.json(top.map(t => ({ name: maskPublicName(t.name), totalSpent: Math.floor((t.totalSpent || 0) / 1000) * 1000, purchaseCount: t.purchaseCount })));
  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/support', async (req, res) => {
@@ -6110,10 +6124,10 @@ app.get('/api/active-users', optionalAuth, async (req, res) => {
  try {
  const since = activitySince();
  const users = await User.find({ $or: [{ lastActiveAt: { $gte: since } }, { lastSeen: { $gte: since } }] })
- .select('name profilePicture lastActiveAt lastSeen')
+ .select('name')
  .sort({ lastActiveAt: -1 })
  .limit(50);
- res.json({ count: users.length, users });
+ res.json({ count: users.length, users: users.map(u => ({ name: maskPublicName(u.name) })) });
  } catch (e) { res.status(500).json({ error: 'Failed to load active users' }); }
 });
 app.post('/api/admin/credit', adminAuth, async (req, res) => {
@@ -8388,7 +8402,9 @@ app.get('/api/public/site-links', async (req, res) => {
  const links = await getSiteLinks();
  const tgUser = String(links.telegramUsername || '').replace(/^@/, '');
    const tgLink = links.telegramLink || ('https://t.me/' + tgUser);
-   res.json({ whatsappNumber: links.whatsappNumber, adminPhone: links.adminPhone || links.whatsappNumber, whatsappGroupLink: links.whatsappGroupLink, whatsappChannelLink: links.whatsappChannelLink, telegramUsername: tgUser, telegramLink: tgLink, telegramChannelLink: links.telegramChannelLink || '', telegramCommunityLink: links.telegramCommunityLink || '', whatsappChatLink: links.whatsappChatLink || ('https://wa.me/' + links.whatsappNumber), whatsappEnabled: links.whatsappEnabled !== false, supportHours: links.supportHours || '', logoUrl: links.logoUrl || '' });
+   const payload = { whatsappNumber: links.whatsappNumber, adminPhone: links.adminPhone || links.whatsappNumber, whatsappGroupLink: links.whatsappGroupLink, whatsappChannelLink: links.whatsappChannelLink, telegramUsername: tgUser, telegramLink: tgLink, telegramChannelLink: links.telegramChannelLink || '', telegramCommunityLink: links.telegramCommunityLink || '', whatsappChatLink: links.whatsappChatLink || ('https://wa.me/' + links.whatsappNumber), whatsappEnabled: links.whatsappEnabled !== false, supportHours: links.supportHours || '', logoUrl: links.logoUrl || '' };
+ if (!payload.whatsappEnabled) Object.assign(payload, { whatsappNumber: '', adminPhone: '', whatsappChatLink: tgLink, whatsappGroupLink: '', whatsappChannelLink: '' });
+ res.json(payload);
  } catch (e) { res.status(500).json({ error: 'Failed to load site links' }); }
 });
 app.get('/api/admin/site-links', anyAdminAuth, async (req, res) => {
@@ -9208,6 +9224,10 @@ try {
 app.get('/boost2/order', (req, res) => (res.set('Cache-Control', 'no-store, must-revalidate'), res.sendFile(path.join(__dirname, 'public', 'boost2-order.html'))));
 app.all('/api/*', (req, res) => {
   res.status(404).json({ error: `Unknown API endpoint: ${req.method} ${req.path}` });
+});
+// A missing script, style or image is a 404, never the home page.
+app.get(/\.(?:js|mjs|cjs|css|map|json|xml|txt|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|env|zip|sql|log)$/i, (req, res) => {
+  res.set('Cache-Control', 'no-store').status(404).type('text/plain').send('Not found');
 });
 // SLM-UPDATE-4
 app.get(['/tutorials', '/help', '/about'], (req, res) => res.sendFile(path.join(__dirname, 'public', req.path.replace(/^\//, '') + '.html')));
