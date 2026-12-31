@@ -8,7 +8,12 @@ body{background:#05050c;color:#f4f4fb;padding-bottom:110px}.rw{max-width:640px;m
 .tabs{display:flex;gap:8px}.tabs button,.act{flex:1;padding:12px;border-radius:12px;border:1px solid #4a3c14;background:#0e0e1c;color:#f4f4fb;font-weight:800}.tabs button.on,.act.go{background:#f5b81c;color:#151000}
 .rw select,.rw input{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:1px solid #4a3c14;background:#0e0e1c;color:#f4f4fb}
 .num{font:800 21px monospace;margin:8px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.dim{color:#9c9cb8;font-size:13px}.code{margin-top:8px;padding:12px;border-radius:12px;background:#1d1a10;border:1px solid #f5b81c}
-</style></head><body>
+.cf{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.75)}
+.cf-box{width:100%;max-width:380px;padding:22px;border-radius:22px;background:#14142a;border:2px solid #f5b81c;color:#f4f4fb;text-align:center}.cf-box h3{margin:0 0 14px;font-size:20px}
+.cf-row{display:flex;justify-content:space-between;gap:12px;margin:0;padding:10px 0;border-bottom:1px solid #2a2a40;text-align:left}.cf-row span{color:#9c9cb8}
+.cf-price{margin-top:16px;font-size:30px;font-weight:900;color:#f5b81c}.cf-btns{display:flex;gap:10px;margin-top:16px}.cf-btns .go{background:#f5b81c;color:#151000}
+#slmMenuTrigger,.slm-menu-trigger{display:none!important}
+</style><script>window.__kslBackBar=true</script></head><body>
 <header class="rtop"><button id="back" type="button">&larr; Back</button><b>Rent a Number</b><button id="ham" type="button" aria-label="Menu" aria-expanded="false">&#9776; Menu</button></header>
 <nav id="menu"><a href="/dashboard">Dashboard</a><a href="/buy-number">Buy numbers</a><a href="/marketplace">Marketplace</a><a href="/deposit">Add money</a><a href="/transactions">Transactions</a><a href="/support">Support</a></nav>
 <main class="rw">
@@ -23,7 +28,7 @@ const token=localStorage.getItem('ksl_token')||localStorage.getItem('token');if(
 $('back').onclick=()=>{if(document.referrer.startsWith(location.origin)&&history.length>1)history.back();else location.href='/dashboard'};
 $('ham').onclick=()=>$('ham').setAttribute('aria-expanded',$('menu').classList.toggle('on'));
 async function api(u,body){const r=await fetch('/api/rent1/'+u,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body&&JSON.stringify(body)});if(r.status===401)location.href='/login?next=/rental';const d=await r.json();if(!r.ok)throw Error(d.error);return d}
-const say=e=>$('msg').textContent=e.message||e,ask=t=>window.KingUI?KingUI.confirm(t):Promise.resolve(confirm(t));
+const say=e=>$('msg').textContent=e.message||e,ask=(title,lines,price,ok)=>new Promise(done=>{const w=document.createElement('div');w.className='cf';w.innerHTML=`<div class="cf-box" role="dialog" aria-modal="true" aria-labelledby="cf-t"><h3 id="cf-t">${esc(title)}</h3>${lines.map(l=>`<p class="cf-row"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></p>`).join('')}${price!=null?`<div class="cf-price">${naira(price)}</div><p class="dim">Taken from your wallet balance</p>`:''}<div class="cf-btns"><button type="button" class="act">Cancel</button><button type="button" class="act go">${esc(ok)}</button></div></div>`;document.body.appendChild(w);const [no,yes]=w.querySelectorAll('button'),end=v=>{w.remove();done(v)};no.onclick=()=>end(false);yes.onclick=()=>end(true);w.onclick=e=>{if(e.target===w)end(false)};w.onkeydown=e=>{if(e.key==='Escape')end(false)};no.focus()});
 let rows=[],orders=[],tab='new',busy=false;
 function prices(){const q=$('q').value.toLowerCase();$('list').innerHTML=rows.filter(r=>r.name.toLowerCase().includes(q)).map(r=>`<div class="card row"><div><b>${esc(r.name)}</b><div class="dim">${r.days} days</div></div><button class="act go" style="flex:0 0 auto" data-buy="${esc(r.id)}">${naira(r.price)}</button></div>`).join('')||'Nothing available.'}
 function left(d){const m=Math.max(0,Math.floor((new Date(d)-Date.now())/60000));return `${Math.floor(m/1440)}d ${Math.floor(m%1440/60)}h ${m%60}m left`}
@@ -36,8 +41,8 @@ async function load(){try{orders=await api('orders');draw();poll()}catch(e){say(
 async function poll(){if(busy)return;busy=true;for(const o of orders.filter(x=>x.status==='active')){try{Object.assign(o,await api('sms/'+o.id))}catch{}}busy=false;draw()}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-buy],[data-copy],[data-cancel]');if(!b)return;const d=b.dataset;
 try{if(d.copy){await navigator.clipboard.writeText(d.copy);say('Number copied.')}
-else if(d.cancel){if(await ask('Cancel and refund this number?')){await api('cancel/'+d.cancel,{});load()}}
-else{const r=rows.find(x=>x.id===d.buy);if(!(await ask(`Rent ${r.name} for ${r.days} days at ${naira(r.price)}?`)))return;b.disabled=true;say((await api('buy',{country:$('c').value,id:r.id,ref:crypto.randomUUID()})).message);await load();show('live')}}catch(x){say(x);b.disabled=false}});
+else if(d.cancel){if(await ask('Cancel this number?',[['Refund','Back to your wallet']],null,'Cancel & refund')){await api('cancel/'+d.cancel,{});load()}}
+else{const r=rows.find(x=>x.id===d.buy);if(!(await ask('Confirm your rental',[['App',r.name],['Period',r.days+' days'],['Country',$('c').selectedOptions[0].text]],r.price,'Rent now')))return;b.disabled=true;say((await api('buy',{country:$('c').value,id:r.id,ref:crypto.randomUUID()})).message);await load();show('live')}}catch(x){say(x);b.disabled=false}});
 api('countries').then(l=>l.forEach(x=>$('c').add(new Option(x.country_name,x.country_code)))).catch(say);
 $('c').onchange=async()=>{rows=[];$('list').textContent='Loading…';try{rows=await api('services?country='+$('c').value)}catch(e){say(e)}prices()};
 $('q').oninput=prices;load();setInterval(poll,8000);
