@@ -1637,6 +1637,7 @@ require('./lib/market3').register(app, { mongoose, User, Transaction, auth, anyA
 // Price Adjustments (admin add / minus money per provider) - see lib/price-adjust.js
 require('./lib/price-adjust').register(app, { mongoose, anyAdminAuth });
 // Buy Number 2 + Temp Email + Rentals (SMS-COOL) - see lib/otp-suite.js
+require('./lib/rent-otp')({ app, mongoose, User, Transaction, auth, anyAdminAuth });
 require('./lib/otp-suite')(app, { mongoose, User, Transaction, auth, anyAdminAuth });
 // Airtime / Data / Cable TV (VTUGATE) - see lib/vtu.js
 require('./lib/vtu')({ app, mongoose, User, Transaction, auth, anyAdminAuth });
