@@ -1271,6 +1271,16 @@ tr:hover td{background:rgba(255,255,255,.035)}
     </div>
 
 <div id="tab-otp2" class="tab-panel">
+<div class="info-box" id="r1box"><b>OTPSuite renter (Rent a Number)</b><br>
+<label><input type="checkbox" id="r1on"> Renting is on</label><br>Profit %<input id="r1pct" type="number">Extra ₦<input id="r1ngn" type="number">API key (empty keeps saved)<input id="r1key" type="password" autocomplete="new-password">
+<button type="button" class="btn-primary" onclick="r1Save()">Save</button><br>Country code<input id="r1c" value="US"><button type="button" class="btn-primary" onclick="r1Load()">Load prices</button><div id="r1rows"></div></div>
+<script>
+var r1;
+function r1Show(c){r1=c;r1.fixed=c.fixed||{};r1.off=c.off||[];document.getElementById('r1on').checked=c.enabled;r1pct.value=c.percent;r1ngn.value=c.ngn;r1key.placeholder=c.hasKey?'Key saved':'No key yet'}
+async function r1Get(){var c=await aFetch('/api/admin/rent1/config');if(!c.error)r1Show(c)}
+async function r1Save(){if(!r1)await r1Get();if(!r1)return;var c=await aFetch('/api/admin/rent1/config','PUT',{enabled:r1on.checked,percent:r1pct.value,ngn:r1ngn.value,apiKey:r1key.value,fixed:r1.fixed,off:r1.off});if(c.error)return alert(c.error);r1key.value='';r1Show(c);alert('Saved')}
+async function r1Load(){await r1Get();var l=await aFetch('/api/admin/rent1/prices?country='+r1c.value.trim().toUpperCase());if(!Array.isArray(l))return alert(l.error||'Could not load');r1rows.textContent='';l.forEach(function(x){var d=document.createElement('div');d.textContent=x.name+' · '+x.days+' days · cost ₦'+x.cost+' · sells ₦'+x.price;var i=document.createElement('input');i.type='number';i.placeholder='Fixed price';i.value=r1.fixed[x.id]||'';i.oninput=function(){if(+i.value>0)r1.fixed[x.id]=+i.value;else delete r1.fixed[x.id]};var k=document.createElement('input');k.type='checkbox';k.checked=x.off;k.onchange=function(){r1.off=r1.off.filter(function(y){return y!==x.id});if(k.checked)r1.off.push(x.id)};d.append(i,k,' Off (press Save)');r1rows.append(d)})}
+</script>
   <div class="sec-title">SMS-COOL — Buy Number 2, Temp Email &amp; Rentals</div>
   <div id="scStatus" style="margin:8px 0">Loading...</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
@@ -3183,7 +3193,7 @@ function switchTab(name,el) {
   if(name==='campaigns')    cmpLoad();
   if(name==='logs')         { loadLogs(); loadCategories(); loadCategoriesIntoSelects(); loadRestockDemand(); }
   if(name==='tools')        loadTools();
-  if(name==='numnotice'&&window.nnLoad)nnLoad(); if(name==='pagenotices'&&window.pnLoad)pnLoad(); if(name==='otp2'&&window.scLoad)scLoad(); if(name==='websitesadm'){if(window.wsLoad)wsLoad();if(window.wrLoad)wrLoad();} if(name==='priceadj'&&window.kshPaLoad)kshPaLoad(); if(name==='vtuadm'&&window.vtuAdmLoad)vtuAdmLoad(); if(name==='giftdelivery'&&window.gdAdmLoad)gdAdmLoad(); if(name==='adsubmissions'&&window.adsAdmLoad)adsAdmLoad(); if(name==='boost2adm'&&window.slmB2Load)slmB2Load(); if(name==='tutorialsadm'&&window.slmTutLoad)slmTutLoad(); if(name==='tutlib'&&window.tlLoad)tlLoad();
+  if(name==='numnotice'&&window.nnLoad)nnLoad(); if(name==='pagenotices'&&window.pnLoad)pnLoad(); if(name==='otp2'&&window.r1Get)r1Get(); if(name==='otp2'&&window.scLoad)scLoad(); if(name==='websitesadm'){if(window.wsLoad)wsLoad();if(window.wrLoad)wrLoad();} if(name==='priceadj'&&window.kshPaLoad)kshPaLoad(); if(name==='vtuadm'&&window.vtuAdmLoad)vtuAdmLoad(); if(name==='giftdelivery'&&window.gdAdmLoad)gdAdmLoad(); if(name==='adsubmissions'&&window.adsAdmLoad)adsAdmLoad(); if(name==='boost2adm'&&window.slmB2Load)slmB2Load(); if(name==='tutorialsadm'&&window.slmTutLoad)slmTutLoad(); if(name==='tutlib'&&window.tlLoad)tlLoad();
   if(name==='logs2') { m2LoadConfig(); m2LoadProducts(false); m2LoadBalance(); m2LoadOrders(); }
   if(name==='logs3')        { m3LoadConfig(); m3LoadProducts(false); m3LoadBalance(); m3LoadOrders(); }
   if(name==='logs4')        { m4LoadConfig(); m4LoadProducts(false); m4LoadBalance(); m4LoadOrders(); }
